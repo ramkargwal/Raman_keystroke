@@ -201,7 +201,7 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const isLoadingRef = useRef<boolean>(false);
 
-  const [testState, setTestState] = useState<"idle" | "running" | "done">("idle");
+  const [testState, setTestState] = useState<"idle" | "running" | "paused" | "done">("idle");
   const [unfocused, setUnfocused] = useState(false);
 
   const [displayTime, setDisplayTime] = useState<number>(duration);
@@ -224,24 +224,30 @@ export default function App() {
     bestHtml: string;
     samples: number[];
     errorTimes: number[];
+    weakKeys: Array<{
+      expected: string;
+      count: number;
+    }>;
     activeTitle: string;
   } | null>(null);
 
   // Mutable typing state inside ref to avoid re-render lag on every keystroke
   const engineRef = useRef<{
-    state: "idle" | "running" | "done";
+    state: "idle" | "running" | "paused" | "done";
     baseWords: string[];
     text: string;
     chars: HTMLSpanElement[];
     st: number[];
     pos: number;
     startT: number;
+    pauseT: number;
     timer: number | null;
     ks: number;
     totalErrors: number;
     mistakes: number;
     samples: number[];
     errorTimes: number[];
+    mistakeLog: Array<{ expected: string; typed: string }>;
     lastSample: number;
   }>({
     state: "idle",
@@ -251,12 +257,14 @@ export default function App() {
     st: [],
     pos: 0,
     startT: 0,
+    pauseT: 0,
     timer: null,
     ks: 0,
     totalErrors: 0,
     mistakes: 0,
     samples: [],
     errorTimes: [],
+    mistakeLog: [],
     lastSample: 0,
   });
 
@@ -395,7 +403,12 @@ export default function App() {
 
   const updateLiveStats = useCallback(() => {
     const eng = engineRef.current;
-    const sec = eng.state === "running" ? (performance.now() - eng.startT) / 1000 : 0;
+    const sec =
+      eng.state === "running"
+        ? (performance.now() - eng.startT) / 1000
+        : eng.state === "paused"
+        ? (eng.pauseT - eng.startT) / 1000
+        : 0;
     const netWpm = eng.state === "idle" ? 0 : Math.round(calcStats(sec).net);
     setLiveWpm(netWpm);
     setLiveAcc(accNow());
@@ -410,7 +423,11 @@ export default function App() {
     (secOverride?: number) => {
       const eng = engineRef.current;
       if (eng.state === "done") return;
-      const elapsedSec = Math.max(0.1, (performance.now() - eng.startT) / 1000);
+      const rawElapsed =
+        eng.state === "paused"
+          ? (eng.pauseT - eng.startT) / 1000
+          : (performance.now() - eng.startT) / 1000;
+      const elapsedSec = Math.max(0.1, rawElapsed);
       const sec =
         duration === 0
           ? secOverride === undefined
@@ -454,6 +471,20 @@ export default function App() {
         }
       }
 
+      const grouped = new Map<string, number>();
+      for (const item of eng.mistakeLog) {
+        const exp = item.expected;
+        if (!exp) continue;
+        grouped.set(exp, (grouped.get(exp) || 0) + 1);
+      }
+      const fmtKey = (ch: string) => (ch === " " ? "Space" : ch);
+      const weakKeys = Array.from(grouped.entries())
+        .map(([expected, count]) => ({
+          expected: fmtKey(expected),
+          count,
+        }))
+        .sort((a, b) => b.count - a.count);
+
       setResultsData({
         wpm,
         acc: accNow(),
@@ -468,6 +499,7 @@ export default function App() {
         bestHtml: msg,
         samples: [...eng.samples],
         errorTimes: [...eng.errorTimes],
+        weakKeys,
         activeTitle: activeModeLabel,
       });
 
@@ -569,11 +601,14 @@ export default function App() {
       eng.chars = chars;
       eng.st = st;
       eng.pos = 0;
+      eng.startT = 0;
+      eng.pauseT = 0;
       eng.ks = 0;
       eng.totalErrors = 0;
       eng.mistakes = 0;
       eng.samples = [];
       eng.errorTimes = [];
+      eng.mistakeLog = [];
       eng.lastSample = 0;
 
       if (duration > 0 && eng.baseWords.length > 0) {
@@ -617,11 +652,14 @@ export default function App() {
     eng.state = "idle";
     eng.baseWords = [];
     eng.pos = 0;
+    eng.startT = 0;
+    eng.pauseT = 0;
     eng.ks = 0;
     eng.totalErrors = 0;
     eng.mistakes = 0;
     eng.samples = [];
     eng.errorTimes = [];
+    eng.mistakeLog = [];
     eng.lastSample = 0;
     eng.text = "";
     eng.chars = [];
@@ -704,10 +742,13 @@ export default function App() {
     return () => window.removeEventListener("resize", onResize);
   }, [placeCaret]);
 
-  const startTimer = useCallback(() => {
+  const runTimerInterval = useCallback(() => {
     const eng = engineRef.current;
+    if (eng.timer) {
+      clearInterval(eng.timer);
+      eng.timer = null;
+    }
     eng.state = "running";
-    eng.startT = performance.now();
     setTestState("running");
 
     eng.timer = window.setInterval(() => {
@@ -737,6 +778,34 @@ export default function App() {
       }
     }, 100);
   }, [duration, calcStats, updateLiveStats, finishTest]);
+
+  const startTimer = useCallback(() => {
+    const eng = engineRef.current;
+    eng.startT = performance.now();
+    eng.pauseT = 0;
+    runTimerInterval();
+  }, [runTimerInterval]);
+
+  const pauseTest = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.state !== "running") return;
+    if (eng.timer) {
+      clearInterval(eng.timer);
+      eng.timer = null;
+    }
+    eng.pauseT = performance.now();
+    eng.state = "paused";
+    setTestState("paused");
+  }, []);
+
+  const resumeTest = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.state !== "paused") return;
+    eng.startT += performance.now() - eng.pauseT;
+    eng.pauseT = 0;
+    runTimerInterval();
+    inputRef.current?.focus();
+  }, [runTimerInterval]);
 
   // Global key handler
   useEffect(() => {
@@ -781,6 +850,7 @@ export default function App() {
         e.preventDefault();
         if (settings.backspace === "off" || eng.pos <= 0) return;
         if (settings.backspace === "word" && eng.pos <= wordStart(eng.pos)) return;
+        if (eng.state === "paused") resumeTest();
         eng.pos--;
         if (eng.st[eng.pos] === 2) eng.mistakes--;
         eng.st[eng.pos] = 0;
@@ -798,12 +868,14 @@ export default function App() {
         const nx = eng.text.indexOf(" ", eng.pos);
         if (nx > -1) {
           if (eng.state === "idle") startTimer();
+          else if (eng.state === "paused") resumeTest();
           const errSec = Math.max(0, (performance.now() - eng.startT) / 1000);
           for (let j = eng.pos; j < nx; j++) {
             eng.ks++;
             eng.totalErrors++;
             eng.mistakes++;
             eng.errorTimes.push(errSec);
+            eng.mistakeLog.push({ expected: eng.text[j], typed: " " });
             eng.st[j] = 2;
             eng.chars[j].className = "ch bad";
           }
@@ -823,6 +895,7 @@ export default function App() {
       }
 
       if (eng.state === "idle") startTimer();
+      else if (eng.state === "paused") resumeTest();
       const idx = eng.pos;
       const ok = e.key === eng.text[idx];
       eng.ks++;
@@ -835,6 +908,7 @@ export default function App() {
         eng.totalErrors++;
         eng.mistakes++;
         eng.errorTimes.push(Math.max(0, (performance.now() - eng.startT) / 1000));
+        eng.mistakeLog.push({ expected: eng.text[idx], typed: e.key });
         beep(true);
         if (settings.stopOnError) {
           const el = eng.chars[idx];
@@ -873,6 +947,7 @@ export default function App() {
     settings.stopOnError,
     restart,
     startTimer,
+    resumeTest,
     updateLiveStats,
     placeCaret,
     beep,
@@ -1213,6 +1288,41 @@ export default function App() {
             </svg>
           </button>
 
+          {/* Pause / Resume Test Icon Button */}
+          <button
+            className={`ghost ${testState === "paused" ? "on" : ""}`}
+            type="button"
+            aria-label={testState === "paused" ? "Resume test" : "Pause test"}
+            title={
+              testState === "paused"
+                ? "Resume test"
+                : testState === "running"
+                ? "Pause test"
+                : "Pause / Resume test (active while typing)"
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (engineRef.current.state === "running") {
+                pauseTest();
+              } else if (engineRef.current.state === "paused") {
+                resumeTest();
+              } else {
+                inputRef.current?.focus();
+              }
+            }}
+          >
+            {testState === "paused" ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="4" width="4" height="16" rx="1" />
+                <rect x="14" y="4" width="4" height="16" rx="1" />
+              </svg>
+            )}
+          </button>
+
           {/* Instant Setting: Dark / Light Theme */}
           <button
             className={`ghost ${settings.theme !== "system" ? "on" : ""}`}
@@ -1470,9 +1580,12 @@ export default function App() {
             <div style={{ height: "clamp(1.5rem, 4vh, 2.75rem)" }}></div>
 
             <div
-              className={`stage ${unfocused ? "unfocused" : ""}`}
+              className={`stage ${unfocused || testState === "paused" ? "unfocused" : ""}`}
               onMouseDown={(e) => {
                 e.preventDefault();
+                if (engineRef.current.state === "paused") {
+                  resumeTest();
+                }
                 inputRef.current?.focus();
               }}
             >
@@ -1480,7 +1593,11 @@ export default function App() {
                 <div className="inner" ref={innerRef}></div>
               </div>
               <div className="hint-focus">
-                <span>Click here and start typing</span>
+                <span>
+                  {testState === "paused"
+                    ? "Test paused — click Resume or press any key to continue"
+                    : "Click here and start typing"}
+                </span>
               </div>
               <input
                 ref={inputRef}
@@ -1572,6 +1689,26 @@ export default function App() {
                 <div className="chart-wrap">
                   {renderChartSvg(resultsData.samples, resultsData.errorTimes)}
                 </div>
+              </div>
+
+              <div className="panel">
+                <div className="chart-title">
+                  Mistyped keys / Weak keys report
+                </div>
+                {resultsData.weakKeys.length === 0 ? (
+                  <div style={{ color: "var(--muted)", fontSize: ".9rem", marginTop: ".35rem" }}>
+                    Perfect accuracy — no mistyped keys in this test.
+                  </div>
+                ) : (
+                  <div className="weak-keys-grid">
+                    {resultsData.weakKeys.map((wk) => (
+                      <div key={wk.expected} className="weak-key-card">
+                        <span className="weak-key-box">{wk.expected}</span>
+                        <span className="weak-key-count">{wk.count}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="actions">
