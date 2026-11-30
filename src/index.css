@@ -153,6 +153,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
   will-change: transform;
 }
 .word { display: inline-block; white-space: pre; }
+.loading-msg { color: var(--muted); opacity: 0.85; }
 .ch { transition: color .08s linear, background-color .08s linear; border-radius: 3px; }
 .ch.ok { color: var(--fg); }
 .ch.bad { color: var(--err); background: var(--err-soft); }

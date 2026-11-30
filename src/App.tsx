@@ -6,10 +6,56 @@ import {
   parseFormattedParagraphs,
 } from "./paragraphs";
 
-const BANK = (
-  "the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us " +
-  "water light paper house garden river morning window quiet simple moment family street letter music planet bridge silver forest pocket journey market shadow carry measure notice present change follow around between small large every always never begin through under during across before nothing something keep paper ground story answer reach laugh heavy gentle travel mountain kitchen window orange silent number remember another country example picture matter listen evening season engine canvas harbor circle copper thought balance pattern horizon lantern whisper"
-).split(" ");
+const WIKI_RANDOM_SUMMARY_URL = "https://en.wikipedia.org/api/rest_v1/page/random/summary";
+
+const OFFLINE_FALLBACK_PARAGRAPH =
+  "The printing press revolutionized the spread of knowledge across human civilization by allowing books and scientific ideas to be shared rapidly and accurately. Over the centuries, mechanical typewriters and modern digital keyboards continued that transformation, turning everyday writing into an instant connection between thought and text.";
+
+function cleanWikipediaExtract(raw: string): string {
+  return raw
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\[[^\]]*\]/g, " ")
+    .replace(/[()[\]]/g, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033\u00AB\u00BB]/g, '"')
+    .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\u00A0/g, " ")
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/\s+([,.;:?!])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function fetchRandomWikipediaText(signal?: AbortSignal): Promise<string> {
+  const maxAttempts = 8;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const res = await fetch(WIKI_RANDOM_SUMMARY_URL, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { extract?: string };
+      if (typeof data.extract === "string" && data.extract.trim()) {
+        const cleaned = cleanWikipediaExtract(data.extract);
+        const wordCount = cleaned.split(" ").filter(Boolean).length;
+        if (wordCount >= 35) {
+          return cleaned;
+        }
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return OFFLINE_FALLBACK_PARAGRAPH;
+    }
+  }
+  return OFFLINE_FALLBACK_PARAGRAPH;
+}
 
 interface Settings {
   backspace: "off" | "word" | "any";
@@ -57,13 +103,6 @@ const DURATIONS = [
   { d: 900, label: "15m" },
   { d: 0, label: "No Timer" },
 ];
-
-function pick<T>(a: T[]): T {
-  return a[Math.floor(Math.random() * a.length)];
-}
-function cap(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
 
 function fmtPlain(s: number): string {
   s = Math.round(s);
@@ -158,6 +197,9 @@ export default function App() {
   const barRef = useRef<HTMLDivElement>(null);
   const caretRef = useRef<HTMLSpanElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const fetchIdRef = useRef<number>(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const isLoadingRef = useRef<boolean>(false);
 
   const [testState, setTestState] = useState<"idle" | "running" | "done">("idle");
   const [unfocused, setUnfocused] = useState(false);
@@ -188,6 +230,7 @@ export default function App() {
   // Mutable typing state inside ref to avoid re-render lag on every keystroke
   const engineRef = useRef<{
     state: "idle" | "running" | "done";
+    baseWords: string[];
     text: string;
     chars: HTMLSpanElement[];
     st: number[];
@@ -202,6 +245,7 @@ export default function App() {
     lastSample: number;
   }>({
     state: "idle",
+    baseWords: [],
     text: "",
     chars: [],
     st: [],
@@ -230,13 +274,17 @@ export default function App() {
       ? activeParagraph.name
       : "Random Words";
 
-  // Clean up running timer & audio context on unmount
+  // Clean up running timer, fetch & audio context on unmount
   useEffect(() => {
     const eng = engineRef.current;
     return () => {
       if (eng.timer) {
         clearInterval(eng.timer);
         eng.timer = null;
+      }
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
       }
       if (audioCtxRef.current && audioCtxRef.current.state !== "closed") {
         audioCtxRef.current.close().catch(() => {});
@@ -254,40 +302,6 @@ export default function App() {
       root.removeAttribute("data-theme");
     }
   }, [settings.fontSize, settings.theme]);
-
-  const decorateWords = useCallback(
-    (words: string[]) => {
-      if (!settings.punctuation && !settings.numbers && !settings.caps) return words;
-      const out: string[] = [];
-      let start = true;
-      let since = 0;
-      let target = 6 + Math.floor(Math.random() * 8);
-      words.forEach((w) => {
-        let x = w;
-        if (settings.numbers && Math.random() < 0.12) {
-          x = String(Math.floor(Math.random() * (Math.random() < 0.5 ? 100 : 10000)));
-        } else if (settings.caps && Math.random() < 0.2) {
-          x = cap(x);
-        }
-        if (settings.punctuation) {
-          if (start && /^[a-z]/i.test(x)) x = cap(x);
-          start = false;
-          since++;
-          if (since >= target) {
-            x += pick([".", ".", ".", "?", "!"]);
-            start = true;
-            since = 0;
-            target = 6 + Math.floor(Math.random() * 8);
-          } else if (Math.random() < 0.1) {
-            x += ",";
-          }
-        }
-        out.push(x);
-      });
-      return out;
-    },
-    [settings.punctuation, settings.numbers, settings.caps]
-  );
 
   const placeCaret = useCallback(() => {
     const eng = engineRef.current;
@@ -462,36 +476,26 @@ export default function App() {
     [duration, selectedSource, activeModeLabel, calcStats, accNow]
   );
 
-  const buildText = useCallback(() => {
+  const appendParagraphCopy = useCallback(() => {
+    const eng = engineRef.current;
     const inner = innerRef.current;
-    if (!inner) return;
+    const caret = caretRef.current;
+    if (!inner || !caret || eng.baseWords.length === 0) return;
 
-    let words: string[] = [];
-    if (selectedSource === "custom" && customText.trim()) {
-      words = customText.trim().split(" ");
-    } else if (activeParagraph) {
-      words = activeParagraph.text.split(" ");
-    } else {
-      const n = duration === 0 ? 50 : Math.max(420, Math.ceil((duration / 60) * 170));
-      let last = "";
-      for (let i = 0; i < n; i++) {
-        let w = "";
-        do {
-          w = BANK[Math.floor(Math.random() * BANK.length)];
-        } while (w === last);
-        words.push(w);
-        last = w;
-      }
-      words = decorateWords(words);
+    const lastCharEl = eng.chars[eng.chars.length - 1];
+    const lastWordEl = lastCharEl?.parentElement;
+    if (lastWordEl) {
+      const sp = document.createElement("span");
+      sp.className = "ch";
+      sp.textContent = " ";
+      lastWordEl.appendChild(sp);
+      eng.chars.push(sp);
+      eng.st.push(0);
+      eng.text += " ";
     }
 
-    const fullText = words.join(" ");
-    inner.innerHTML = "";
-    const chars: HTMLSpanElement[] = [];
-    const st: number[] = [];
     const frag = document.createDocumentFragment();
-
-    words.forEach((word, wi) => {
+    eng.baseWords.forEach((word, wi) => {
       const ws = document.createElement("span");
       ws.className = "word";
       for (let k = 0; k < word.length; k++) {
@@ -499,31 +503,104 @@ export default function App() {
         s.className = "ch";
         s.textContent = word[k];
         ws.appendChild(s);
-        chars.push(s);
-        st.push(0);
+        eng.chars.push(s);
+        eng.st.push(0);
       }
-      if (wi < words.length - 1) {
+      if (wi < eng.baseWords.length - 1) {
         const sp = document.createElement("span");
         sp.className = "ch";
         sp.textContent = " ";
         ws.appendChild(sp);
-        chars.push(sp);
-        st.push(0);
+        eng.chars.push(sp);
+        eng.st.push(0);
       }
       frag.appendChild(ws);
     });
 
-    const caret = document.createElement("span");
-    caret.className = "caret";
-    caretRef.current = caret;
+    inner.insertBefore(frag, caret);
+    eng.text += eng.baseWords.join(" ");
+  }, []);
 
-    inner.appendChild(frag);
-    inner.appendChild(caret);
+  const renderWordsToDom = useCallback(
+    (words: string[]) => {
+      const inner = innerRef.current;
+      if (!inner) return;
 
-    engineRef.current.text = fullText;
-    engineRef.current.chars = chars;
-    engineRef.current.st = st;
-  }, [selectedSource, customText, activeParagraph, duration, decorateWords]);
+      const fullText = words.join(" ");
+      inner.innerHTML = "";
+      const chars: HTMLSpanElement[] = [];
+      const st: number[] = [];
+      const frag = document.createDocumentFragment();
+
+      words.forEach((word, wi) => {
+        const ws = document.createElement("span");
+        ws.className = "word";
+        for (let k = 0; k < word.length; k++) {
+          const s = document.createElement("span");
+          s.className = "ch";
+          s.textContent = word[k];
+          ws.appendChild(s);
+          chars.push(s);
+          st.push(0);
+        }
+        if (wi < words.length - 1) {
+          const sp = document.createElement("span");
+          sp.className = "ch";
+          sp.textContent = " ";
+          ws.appendChild(sp);
+          chars.push(sp);
+          st.push(0);
+        }
+        frag.appendChild(ws);
+      });
+
+      const caret = document.createElement("span");
+      caret.className = "caret";
+      caretRef.current = caret;
+
+      inner.appendChild(frag);
+      inner.appendChild(caret);
+      inner.style.transform = "translateY(0)";
+
+      const eng = engineRef.current;
+      eng.state = "idle";
+      eng.baseWords = [...words];
+      eng.text = fullText;
+      eng.chars = chars;
+      eng.st = st;
+      eng.pos = 0;
+      eng.ks = 0;
+      eng.totalErrors = 0;
+      eng.mistakes = 0;
+      eng.samples = [];
+      eng.errorTimes = [];
+      eng.lastSample = 0;
+
+      if (duration > 0 && eng.baseWords.length > 0) {
+        while (eng.text.length < 450) {
+          appendParagraphCopy();
+        }
+      }
+
+      setTestState("idle");
+      setResultsData(null);
+      setDisplayTime(duration === 0 ? 0 : duration);
+      setLiveWpm(0);
+      setLiveAcc(100);
+      setLiveErr(0);
+
+      if (barRef.current) {
+        barRef.current.style.transform = duration === 0 ? "scaleX(0)" : "scaleX(1)";
+      }
+
+      placeCaret();
+      if (inputRef.current && !document.querySelector(".modal")) {
+        inputRef.current.value = "";
+        inputRef.current.focus();
+      }
+    },
+    [duration, placeCaret, appendParagraphCopy]
+  );
 
   const restart = useCallback(() => {
     const eng = engineRef.current;
@@ -531,7 +608,14 @@ export default function App() {
       clearInterval(eng.timer);
       eng.timer = null;
     }
+    if (abortRef.current) {
+      abortRef.current.abort();
+      abortRef.current = null;
+    }
+    const currentFetchId = ++fetchIdRef.current;
+
     eng.state = "idle";
+    eng.baseWords = [];
     eng.pos = 0;
     eng.ks = 0;
     eng.totalErrors = 0;
@@ -539,6 +623,9 @@ export default function App() {
     eng.samples = [];
     eng.errorTimes = [];
     eng.lastSample = 0;
+    eng.text = "";
+    eng.chars = [];
+    eng.st = [];
 
     setTestState("idle");
     setResultsData(null);
@@ -552,17 +639,57 @@ export default function App() {
     }
 
     setTimeout(() => {
-      buildText();
+      if (currentFetchId !== fetchIdRef.current) return;
+
+      if (selectedSource === "custom" && customText.trim()) {
+        isLoadingRef.current = false;
+        renderWordsToDom(customText.trim().split(" ").filter(Boolean));
+        return;
+      }
+
+      if (selectedSource !== "random" && activeParagraph) {
+        isLoadingRef.current = false;
+        renderWordsToDom(activeParagraph.text.split(" ").filter(Boolean));
+        return;
+      }
+
+      isLoadingRef.current = true;
+      caretRef.current = null;
       if (innerRef.current) {
         innerRef.current.style.transform = "translateY(0)";
+        innerRef.current.innerHTML =
+          '<span class="loading-msg">Loading random text...</span>';
       }
-      placeCaret();
-      if (inputRef.current) {
+      if (inputRef.current && !document.querySelector(".modal")) {
         inputRef.current.value = "";
         inputRef.current.focus();
       }
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      fetchRandomWikipediaText(controller.signal)
+        .then((cleanedText) => {
+          if (currentFetchId !== fetchIdRef.current) return;
+          isLoadingRef.current = false;
+          renderWordsToDom(cleanedText.split(" ").filter(Boolean));
+        })
+        .catch(() => {
+          if (currentFetchId !== fetchIdRef.current) return;
+          isLoadingRef.current = false;
+          renderWordsToDom(OFFLINE_FALLBACK_PARAGRAPH.split(" ").filter(Boolean));
+        });
     }, 0);
-  }, [duration, buildText, placeCaret]);
+  }, [
+    duration,
+    selectedSource,
+    customText,
+    activeParagraph,
+    settings.punctuation,
+    settings.numbers,
+    settings.caps,
+    renderWordsToDom,
+  ]);
 
   useEffect(() => {
     restart();
@@ -644,6 +771,7 @@ export default function App() {
         }
         return;
       }
+      if (isLoadingRef.current || eng.chars.length === 0) return;
       if (document.activeElement !== inputRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
 
@@ -683,10 +811,13 @@ export default function App() {
           eng.st[nx] = 1;
           eng.chars[nx].className = "ch ok";
           eng.pos = nx + 1;
+          if (duration > 0 && eng.text.length - eng.pos < 300) {
+            appendParagraphCopy();
+          }
           beep(false);
           updateLiveStats();
           placeCaret();
-          if (eng.pos >= eng.text.length) finishTest();
+          if (duration === 0 && eng.pos >= eng.text.length) finishTest();
           return;
         }
       }
@@ -721,9 +852,12 @@ export default function App() {
       }
 
       eng.pos++;
+      if (duration > 0 && eng.text.length - eng.pos < 300) {
+        appendParagraphCopy();
+      }
       updateLiveStats();
       placeCaret();
-      if (eng.pos >= eng.text.length) {
+      if (duration === 0 && eng.pos >= eng.text.length) {
         finishTest();
       }
     };
@@ -731,6 +865,7 @@ export default function App() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [
+    duration,
     paragraphModalOpen,
     settingsModalOpen,
     settings.backspace,
@@ -742,6 +877,7 @@ export default function App() {
     placeCaret,
     beep,
     finishTest,
+    appendParagraphCopy,
   ]);
 
   // Fullscreen sync
@@ -773,11 +909,15 @@ export default function App() {
   };
 
   const handleSelectSource = (val: string) => {
+    const wasSame = selectedSource === val;
     setSelectedSource(val);
     try {
       localStorage.setItem("ks-selected-source", val);
       localStorage.setItem("ks-use-custom", val === "custom" ? "1" : "0");
     } catch {}
+    if (wasSame && val === "random") {
+      restart();
+    }
   };
 
   const saveUserParagraphs = (list: ParagraphItem[]) => {
