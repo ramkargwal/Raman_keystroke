@@ -55,6 +55,7 @@ const DURATIONS = [
   { d: 300, label: "5m" },
   { d: 600, label: "10m" },
   { d: 900, label: "15m" },
+  { d: 0, label: "No Timer" },
 ];
 
 function pick<T>(a: T[]): T {
@@ -112,8 +113,11 @@ export default function App() {
 
   const [duration, setDuration] = useState<number>(() => {
     try {
-      const saved = parseInt(localStorage.getItem("ks-duration") || "60", 10);
-      if ([15, 30, 60, 120, 300, 600, 900].includes(saved)) return saved;
+      const raw = localStorage.getItem("ks-duration");
+      if (raw !== null) {
+        const saved = parseInt(raw, 10);
+        if ([15, 30, 60, 120, 300, 600, 900, 0].includes(saved)) return saved;
+      }
     } catch {}
     return 60;
   });
@@ -177,6 +181,7 @@ export default function App() {
     timeStr: string;
     bestHtml: string;
     samples: number[];
+    errorTimes: number[];
     activeTitle: string;
   } | null>(null);
 
@@ -193,6 +198,7 @@ export default function App() {
     totalErrors: number;
     mistakes: number;
     samples: number[];
+    errorTimes: number[];
     lastSample: number;
   }>({
     state: "idle",
@@ -206,6 +212,7 @@ export default function App() {
     totalErrors: 0,
     mistakes: 0,
     samples: [],
+    errorTimes: [],
     lastSample: 0,
   });
 
@@ -379,14 +386,23 @@ export default function App() {
     setLiveWpm(netWpm);
     setLiveAcc(accNow());
     setLiveErr(eng.mistakes);
-  }, [calcStats, accNow]);
+    if (duration === 0 && barRef.current) {
+      const progress = eng.text.length > 0 ? eng.pos / eng.text.length : 0;
+      barRef.current.style.transform = `scaleX(${progress})`;
+    }
+  }, [calcStats, accNow, duration]);
 
   const finishTest = useCallback(
     (secOverride?: number) => {
       const eng = engineRef.current;
       if (eng.state === "done") return;
-      const elapsedSec = (performance.now() - eng.startT) / 1000;
-      const sec = Math.min(secOverride === undefined ? elapsedSec : secOverride, duration);
+      const elapsedSec = Math.max(0.1, (performance.now() - eng.startT) / 1000);
+      const sec =
+        duration === 0
+          ? secOverride === undefined
+            ? elapsedSec
+            : secOverride
+          : Math.min(secOverride === undefined ? elapsedSec : secOverride, duration);
       if (eng.timer) {
         clearInterval(eng.timer);
         eng.timer = null;
@@ -404,7 +420,7 @@ export default function App() {
       const bestKey = `ks-best-${duration}`;
       let prev = 0;
       let msg = "";
-      const dl = fmtPlain(duration);
+      const dl = duration === 0 ? "Complete Paragraph" : fmtPlain(duration);
 
       if (selectedSource !== "random") {
         msg = `Paragraph: ${activeModeLabel}`;
@@ -437,6 +453,7 @@ export default function App() {
         timeStr: fmtPlain(sec),
         bestHtml: msg,
         samples: [...eng.samples],
+        errorTimes: [...eng.errorTimes],
         activeTitle: activeModeLabel,
       });
 
@@ -455,7 +472,7 @@ export default function App() {
     } else if (activeParagraph) {
       words = activeParagraph.text.split(" ");
     } else {
-      const n = Math.max(420, Math.ceil((duration / 60) * 170));
+      const n = duration === 0 ? 50 : Math.max(420, Math.ceil((duration / 60) * 170));
       let last = "";
       for (let i = 0; i < n; i++) {
         let w = "";
@@ -520,17 +537,18 @@ export default function App() {
     eng.totalErrors = 0;
     eng.mistakes = 0;
     eng.samples = [];
+    eng.errorTimes = [];
     eng.lastSample = 0;
 
     setTestState("idle");
     setResultsData(null);
-    setDisplayTime(duration);
+    setDisplayTime(duration === 0 ? 0 : duration);
     setLiveWpm(0);
     setLiveAcc(100);
     setLiveErr(0);
 
     if (barRef.current) {
-      barRef.current.style.transform = "scaleX(1)";
+      barRef.current.style.transform = duration === 0 ? "scaleX(0)" : "scaleX(1)";
     }
 
     setTimeout(() => {
@@ -567,19 +585,28 @@ export default function App() {
 
     eng.timer = window.setInterval(() => {
       const sec = (performance.now() - eng.startT) / 1000;
-      const left = Math.max(0, duration - sec);
-      setDisplayTime(Math.ceil(left));
-      if (barRef.current) {
-        barRef.current.style.transform = `scaleX(${left / duration})`;
-      }
       const whole = Math.floor(sec);
-      if (whole > eng.lastSample && whole <= duration) {
-        eng.lastSample = whole;
-        eng.samples.push(Math.round(calcStats(whole).net));
-      }
-      updateLiveStats();
-      if (left <= 0) {
-        finishTest(duration);
+      if (duration === 0) {
+        setDisplayTime(whole);
+        if (whole > eng.lastSample) {
+          eng.lastSample = whole;
+          eng.samples.push(Math.round(calcStats(whole).net));
+        }
+        updateLiveStats();
+      } else {
+        const left = Math.max(0, duration - sec);
+        setDisplayTime(Math.ceil(left));
+        if (barRef.current) {
+          barRef.current.style.transform = `scaleX(${left / duration})`;
+        }
+        if (whole > eng.lastSample && whole <= duration) {
+          eng.lastSample = whole;
+          eng.samples.push(Math.round(calcStats(whole).net));
+        }
+        updateLiveStats();
+        if (left <= 0) {
+          finishTest(duration);
+        }
       }
     }, 100);
   }, [duration, calcStats, updateLiveStats, finishTest]);
@@ -643,10 +670,12 @@ export default function App() {
         const nx = eng.text.indexOf(" ", eng.pos);
         if (nx > -1) {
           if (eng.state === "idle") startTimer();
+          const errSec = Math.max(0, (performance.now() - eng.startT) / 1000);
           for (let j = eng.pos; j < nx; j++) {
             eng.ks++;
             eng.totalErrors++;
             eng.mistakes++;
+            eng.errorTimes.push(errSec);
             eng.st[j] = 2;
             eng.chars[j].className = "ch bad";
           }
@@ -674,6 +703,7 @@ export default function App() {
       } else {
         eng.totalErrors++;
         eng.mistakes++;
+        eng.errorTimes.push(Math.max(0, (performance.now() - eng.startT) / 1000));
         beep(true);
         if (settings.stopOnError) {
           const el = eng.chars[idx];
@@ -856,7 +886,7 @@ export default function App() {
     );
   };
 
-  const renderChartSvg = (data: number[]) => {
+  const renderChartSvg = (data: number[], errorTimes: number[]) => {
     const W = 640,
       H = 190,
       pl = 34,
@@ -882,6 +912,18 @@ export default function App() {
         ? `${dPath} L${pts[pts.length - 1][0].toFixed(1)} ${Y(0)} L${pts[0][0].toFixed(1)} ${Y(0)} Z`
         : "";
     const lp = pts[pts.length - 1] || [X(1), Y(0)];
+
+    const errPoints = errorTimes.map((t) => {
+      const clamped = Math.max(0, Math.min(xmax, t));
+      const mappedT = xmax > 1 ? 1 + (clamped / xmax) * (xmax - 1) : 1;
+      const baseIdx = Math.max(0, Math.min(data.length - 1, Math.floor(mappedT) - 1));
+      const nextIdx = Math.max(0, Math.min(data.length - 1, baseIdx + 1));
+      const frac = mappedT - Math.floor(mappedT);
+      const v0 = data[baseIdx] ?? 0;
+      const v1 = data[nextIdx] ?? v0;
+      const interpV = v0 + frac * (v1 - v0);
+      return [X(mappedT), Y(interpV)] as const;
+    });
 
     return (
       <svg
@@ -914,6 +956,15 @@ export default function App() {
           </>
         )}
         <circle className="dot" cx={lp[0].toFixed(1)} cy={lp[1].toFixed(1)} r="4" />
+        {errPoints.map((ep, idx) => (
+          <circle
+            key={idx}
+            className="err-dot"
+            cx={ep[0].toFixed(1)}
+            cy={ep[1].toFixed(1)}
+            r="3.2"
+          />
+        ))}
       </svg>
     );
   };
@@ -937,7 +988,7 @@ export default function App() {
             <select
               aria-label="Test duration"
               title="Test duration"
-              className="para-select"
+              className={`para-select time-select ${duration === 0 ? "no-timer" : ""}`}
               value={duration}
               onChange={(e) => {
                 const d = parseInt(e.target.value, 10);
@@ -1250,7 +1301,9 @@ export default function App() {
           <section key="live-section" className="live" id="live">
             <div className="stats">
               <div className="stat time">
-                <span className="label">Time left</span>
+                <span className="label">
+                  {duration === 0 ? "Time elapsed" : "Time left"}
+                </span>
                 <span className="value">{renderTimeValue(displayTime)}</span>
               </div>
               <div className="stat">
@@ -1376,7 +1429,9 @@ export default function App() {
                 <div className="chart-title">
                   Net WPM over time — {resultsData.activeTitle}
                 </div>
-                <div className="chart-wrap">{renderChartSvg(resultsData.samples)}</div>
+                <div className="chart-wrap">
+                  {renderChartSvg(resultsData.samples, resultsData.errorTimes)}
+                </div>
               </div>
 
               <div className="actions">

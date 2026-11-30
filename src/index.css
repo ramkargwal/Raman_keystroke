@@ -69,7 +69,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .ghost svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .ghost.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
-/* Paragraph dropdown */
+/* Paragraph & Time dropdowns */
 .para-select-wrap {
   position: relative;
   display: inline-flex;
@@ -81,15 +81,24 @@ button, select, input, textarea { font: inherit; color: inherit; }
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--fg);
-  padding: .5rem 2.1rem .5rem .85rem;
+  padding: .45rem 1.65rem .45rem .65rem;
   border-radius: 10px;
   cursor: pointer;
   font-weight: 500;
-  max-width: 240px;
+  width: 146px;
+  max-width: 146px;
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
-  transition: color .2s, border-color .2s, background .2s;
+  transition: color .2s, border-color .2s, background .2s, width .15s ease;
+}
+.para-select.time-select {
+  width: 72px;
+  max-width: 72px;
+}
+.para-select.time-select.no-timer {
+  width: 104px;
+  max-width: 104px;
 }
 .para-select:hover { border-color: var(--dim); }
 .para-select.active-para {
@@ -103,10 +112,10 @@ button, select, input, textarea { font: inherit; color: inherit; }
 }
 .para-select-icon {
   position: absolute;
-  right: .7rem;
+  right: .55rem;
   pointer-events: none;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
   stroke: var(--muted);
   fill: none;
   stroke-width: 2;
@@ -199,6 +208,7 @@ svg .grid { stroke: var(--line); stroke-width: 1; fill: none; }
 svg .line { stroke: var(--accent); stroke-width: 2.25; fill: none; stroke-linejoin: round; stroke-linecap: round; }
 svg .area { fill: var(--accent-soft); stroke: none; }
 svg .dot { fill: var(--accent); stroke: none; }
+svg .err-dot { fill: var(--err); stroke: none; }
 svg text { fill: var(--dim); font-family: var(--font-ui); font-size: 11px; }
 
 .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(5, 7, 11, .62); padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); animation: rise .25s ease both; }
