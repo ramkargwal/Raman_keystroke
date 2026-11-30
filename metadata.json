@@ -1,0 +1,6 @@
+{
+  "name": "Keystroke Speed Test",
+  "description": "A distraction-free typing speed test with selectable practice paragraphs, custom paragraph formatting, live WPM telemetry, and detailed performance charts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

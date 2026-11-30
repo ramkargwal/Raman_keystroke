@@ -1,0 +1,782 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Keystroke Speed Test</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Sora:wght@300;400;500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one centered column on a quiet ground. Live stats on top, a three-line typing window as the focal point, results replace the window in place. */
+:root {
+  --bg: #0d1017;
+  --surface: #141922;
+  --line: #232a36;
+  --fg: #e8ebf1;
+  --muted: #8c97a9;
+  --dim: #6b7689;
+  --accent: #93a9ff;
+  --accent-soft: rgba(147, 169, 255, 0.14);
+  --err: #f0735f;
+  --err-soft: rgba(240, 115, 95, 0.16);
+  --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Sora", "Inter", system-ui, sans-serif;
+  --font-type: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs: clamp(1.35rem, 0.6rem + 1.9vw, 2.15rem);
+  --lh: calc(var(--fs) * 1.9);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3f4f8; --surface: #ffffff; --line: #dfe3ea; --fg: #171b24; --muted: #5b6577;
+    --dim: #8a93a3; --accent: #4560e6; --accent-soft: rgba(69, 96, 230, 0.1);
+    --err: #d4412b; --err-soft: rgba(212, 65, 43, 0.12); color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #f3f4f8; --surface: #ffffff; --line: #dfe3ea; --fg: #171b24; --muted: #5b6577;
+  --dim: #8a93a3; --accent: #4560e6; --accent-soft: rgba(69, 96, 230, 0.1);
+  --err: #d4412b; --err-soft: rgba(212, 65, 43, 0.12); color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0;
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+
+.app {
+  min-height: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1.5rem, 4vh, 3rem);
+  padding-block: clamp(1rem, 3vh, 2rem);
+}
+
+/* Top bar */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; transition: opacity .4s ease; }
+.brand { font-family: var(--font-display); font-weight: 500; letter-spacing: .02em; font-size: 1.05rem; display: flex; align-items: center; gap: .6rem; }
+.brand i { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); display: inline-block; }
+.controls { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.chips { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; gap: 2px; }
+.chip { border: 0; background: transparent; color: var(--muted); padding: .45rem .9rem; border-radius: 7px; cursor: pointer; font-variant-numeric: tabular-nums; font-weight: 500; transition: background .2s, color .2s; }
+.chip:hover { color: var(--fg); }
+.chip[aria-checked="true"] { background: var(--accent-soft); color: var(--accent); }
+.ghost { display: inline-flex; align-items: center; gap: .5rem; border: 1px solid var(--line); background: var(--surface); color: var(--muted); padding: .5rem .85rem; border-radius: 10px; cursor: pointer; transition: color .2s, border-color .2s; }
+.ghost:hover { color: var(--fg); border-color: var(--dim); }
+.ghost svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Live stats */
+.main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: clamp(1.5rem, 4vh, 2.75rem); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.stat { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.stat .label { font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.stat .value { font-family: var(--font-display); font-weight: 300; font-size: clamp(1.8rem, 1rem + 2.4vw, 3rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat.time .value { color: var(--accent); }
+.stat .unit { font-size: .45em; color: var(--dim); margin-left: .2em; font-weight: 400; }
+.progress { height: 3px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 1.75rem; }
+.progress > div { height: 100%; width: 100%; background: var(--accent); transform-origin: left; transition: transform .2s linear; }
+
+/* Typing window */
+.stage { position: relative; cursor: text; }
+.window {
+  height: calc(var(--lh) * 3);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  transition: opacity .3s ease, filter .3s ease;
+}
+.inner {
+  position: relative;
+  font-family: var(--font-type);
+  font-size: var(--fs);
+  line-height: var(--lh);
+  color: var(--dim);
+  transition: transform .2s ease;
+  will-change: transform;
+}
+.word { display: inline-block; white-space: pre; }
+.ch { transition: color .08s linear, background-color .08s linear; border-radius: 3px; }
+.ch.ok { color: var(--fg); }
+.ch.bad { color: var(--err); background: var(--err-soft); }
+.caret {
+  position: absolute; left: 0; top: 0; width: 2px; background: var(--accent); border-radius: 2px;
+  transition: transform .09s ease-out; animation: blink 1.1s steps(1) infinite; pointer-events: none;
+}
+.running .caret { animation: none; }
+@keyframes blink { 50% { opacity: 0; } }
+.hint-focus {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  font-size: 1rem; color: var(--fg); letter-spacing: .02em; pointer-events: none;
+}
+.hint-focus span { background: var(--surface); border: 1px solid var(--line); padding: .6rem 1.1rem; border-radius: 10px; }
+.unfocused .window { opacity: .3; filter: blur(3px); }
+.unfocused .hint-focus { display: flex; }
+.sr-input { position: absolute; opacity: 0; width: 1px; height: 1px; left: 0; top: 0; pointer-events: none; }
+
+.foot { display: flex; justify-content: center; gap: 1.5rem; color: var(--dim); font-size: .85rem; flex-wrap: wrap; transition: opacity .4s ease; }
+kbd { font-family: var(--font-type); font-size: .78rem; background: var(--surface); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: .1rem .45rem; color: var(--muted); }
+
+/* Distraction-free while typing */
+body.running .bar, body.running .foot { opacity: .18; }
+body.running .bar:hover, body.running .bar:focus-within { opacity: 1; }
+
+/* Results */
+.results { display: none; flex-direction: column; gap: 2rem; animation: rise .5s ease both; }
+body.done .results { display: flex; }
+body.done .live { display: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.headline { display: grid; grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: end; }
+.big .label { font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.big .num { font-family: var(--font-display); font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1; }
+.big.wpm .num { font-size: clamp(4rem, 2rem + 7vw, 7.5rem); color: var(--accent); }
+.big.sec .num { font-size: clamp(2.5rem, 1.4rem + 3.5vw, 4.5rem); }
+.big .sub { color: var(--muted); font-size: .9rem; margin-top: .5rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.25rem; }
+.detail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.detail .item { display: flex; flex-direction: column; gap: .2rem; }
+.detail .k { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+.detail .v { font-family: var(--font-display); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.chart-wrap { overflow-x: auto; }
+.chart-wrap svg { display: block; width: 100%; min-width: 320px; height: auto; }
+.chart-title { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin-bottom: .5rem; }
+.badge { display: inline-block; font-size: .75rem; background: var(--accent-soft); color: var(--accent); padding: .2rem .6rem; border-radius: 999px; margin-left: .5rem; vertical-align: middle; }
+.actions { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; }
+.primary { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; padding: .75rem 1.4rem; border-radius: 10px; cursor: pointer; transition: transform .15s ease, filter .15s; }
+.primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+
+svg .grid { stroke: var(--line); stroke-width: 1; fill: none; }
+svg .line { stroke: var(--accent); stroke-width: 2.25; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+svg .area { fill: var(--accent-soft); stroke: none; }
+svg .dot { fill: var(--accent); stroke: none; }
+svg text { fill: var(--dim); font-family: var(--font-ui); font-size: 11px; }
+
+.ghost.on { color: var(--accent); border-color: var(--accent); }
+.modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(5, 7, 11, .62); padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); animation: rise .25s ease both; }
+.sheet { width: min(720px, 100%); max-height: 100%; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.sheet h2 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 1.25rem; }
+.sheet .note { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.55; }
+.sheet textarea { width: 100%; min-height: 220px; resize: vertical; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; font-family: var(--font-type); font-size: .95rem; line-height: 1.6; }
+.sheet textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.sheet .meta { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; color: var(--dim); font-size: .85rem; }
+.errmsg { color: var(--err); }
+.sheet h3 { margin: .75rem 0 0; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); font-weight: 500; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .9rem 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.rl { min-width: 0; flex: 1 1 240px; }
+.rt { font-weight: 500; }
+.rd { color: var(--muted); font-size: .85rem; margin-top: .2rem; line-height: 1.45; }
+.switch { position: relative; width: 44px; height: 26px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; flex: none; padding: 0; transition: background .2s, border-color .2s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--dim); transition: transform .2s, background .2s; }
+.switch[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(18px); background: var(--accent); }
+.sheet .chips { background: var(--bg); }
+.caret.block { background: var(--accent); opacity: .32; border-radius: 3px; }
+.caret.under { border-radius: 2px; }
+.stat .value { transition: opacity .3s ease; }
+body.hide-live.running .stat:not(.time) .value { opacity: 0; }
+
+@media (max-width: 720px) {
+  .stats, .detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .headline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .big.wpm { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+
+<div class="app" id="app">
+  <header class="bar">
+    <div class="brand"><i></i>keystroke</div>
+    <div class="controls">
+      <div class="chips" role="radiogroup" aria-label="Test duration">
+        <button class="chip" role="radio" aria-checked="false" data-d="15">15s</button>
+        <button class="chip" role="radio" aria-checked="false" data-d="30">30s</button>
+        <button class="chip" role="radio" aria-checked="true" data-d="60">60s</button>
+        <button class="chip" role="radio" aria-checked="false" data-d="120">2m</button>
+        <button class="chip" role="radio" aria-checked="false" data-d="300">5m</button>
+        <button class="chip" role="radio" aria-checked="false" data-d="600">10m</button>
+        <button class="chip" role="radio" aria-checked="false" data-d="900">15m</button>
+      </div>
+      <button class="ghost" id="customBtn" type="button" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span id="customLabel">Custom text</span>
+      </button>
+      <button class="ghost" id="settingsBtn" type="button" aria-haspopup="dialog" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </button>
+      <button class="ghost" id="fsBtn" type="button" aria-label="Toggle full screen">
+        <svg viewBox="0 0 24 24" aria-hidden="true" id="fsIcon"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <span id="fsLabel">Full screen</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="main">
+    <section class="live" id="live">
+      <div class="stats">
+        <div class="stat time"><span class="label">Time left</span><span class="value" id="vTime">60<span class="unit">s</span></span></div>
+        <div class="stat"><span class="label">WPM</span><span class="value" id="vWpm">0</span></div>
+        <div class="stat"><span class="label">Accuracy</span><span class="value" id="vAcc">100<span class="unit">%</span></span></div>
+        <div class="stat"><span class="label">Errors</span><span class="value" id="vErr">0</span></div>
+      </div>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+      <div style="height:clamp(1.5rem,4vh,2.75rem)"></div>
+      <div class="stage unfocused" id="stage">
+        <div class="window"><div class="inner" id="inner"></div></div>
+        <div class="hint-focus"><span>Click here and start typing</span></div>
+        <input class="sr-input" id="input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Typing input">
+      </div>
+    </section>
+
+    <section class="results" id="results" aria-live="polite">
+      <div class="headline">
+        <div class="big wpm"><div class="label">Net WPM</div><div class="num" id="rWpm">0</div><div class="sub" id="rBest"></div></div>
+        <div class="big sec"><div class="label">Accuracy</div><div class="num" id="rAcc">0%</div></div>
+        <div class="big sec"><div class="label">Errors</div><div class="num" id="rErr">0</div><div class="sub" id="rUnc"></div></div>
+      </div>
+      <div class="panel detail">
+        <div class="item"><span class="k">Gross WPM</span><span class="v" id="rRaw">0 WPM</span></div>
+        <div class="item"><span class="k">Mistakes per minute</span><span class="v" id="rMpm">0</span></div>
+        <div class="item"><span class="k">Net WPM</span><span class="v" id="rNet">0 WPM</span></div>
+        <div class="item"><span class="k">Total strokes</span><span class="v" id="rKs">0</span></div>
+        <div class="item"><span class="k">Total words</span><span class="v" id="rChars">0</span></div>
+        <div class="item"><span class="k">Test length</span><span class="v" id="rTime">60s</span></div>
+      </div>
+      <div class="panel">
+        <div class="chart-title">Net WPM over time</div>
+        <div class="chart-wrap" id="chart"></div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="again" type="button">Try again</button>
+        <span style="color:var(--dim);font-size:.85rem">or press <kbd>Enter</kbd></span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span><kbd>Esc</kbd> restart</span>
+    <span><kbd>Backspace</kbd> fix a mistake</span>
+    <span>The timer starts on your first keystroke</span>
+  </footer>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" hidden>
+  <div class="sheet">
+    <h2 id="modalTitle">Custom text</h2>
+    <p class="note">Paste or write your own paragraph. Line breaks become spaces, and curly quotes and long dashes are converted to keys you can type. The test ends when the time runs out or you finish the text.</p>
+    <textarea id="customText" rows="8" spellcheck="false" placeholder="Paste a paragraph, an article excerpt, a speech, anything you want to practice."></textarea>
+    <div class="meta"><span id="customCount">0 words · 0 characters</span><span class="errmsg" id="customErr" role="alert"></span></div>
+    <div class="actions">
+      <button class="primary" id="customUse" type="button">Use this text</button>
+      <button class="ghost" id="customRandom" type="button">Use random words</button>
+      <button class="ghost" id="customCancel" type="button">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="sheet">
+    <h2 id="settingsTitle">Settings</h2>
+    <div id="settingsBody"></div>
+    <div class="actions">
+      <button class="primary" id="settingsDone" type="button">Done</button>
+      <button class="ghost" id="settingsReset" type="button">Reset to defaults</button>
+    </div>
+    <p class="note">Saved in this browser. Changes to the text options apply to your next test.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var BANK = ("the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us " +
+    "water light paper house garden river morning window quiet simple moment family street letter music planet bridge silver forest pocket journey market shadow carry measure notice present change follow around between small large every always never begin through under during across before nothing something keep paper ground story answer reach laugh heavy gentle travel mountain kitchen window orange silent number remember another country example picture matter listen evening season engine canvas harbor circle copper thought balance pattern horizon lantern whisper").split(" ");
+  var custom = "", useCustom = false;
+  try { custom = localStorage.getItem("ks-custom") || ""; useCustom = !!custom && localStorage.getItem("ks-use-custom") === "1"; } catch (e) {}
+
+  var DEFAULTS = { backspace: "any", stopOnError: false, spaceSkip: false, punctuation: false, numbers: false, caps: false, caret: "line", fontSize: "m", hideLive: false, sound: false, theme: "system" };
+  var TEXT_KEYS = ["punctuation", "numbers", "caps"];
+  var S = {}, k0;
+  for (k0 in DEFAULTS) S[k0] = DEFAULTS[k0];
+  try {
+    var rawS = JSON.parse(localStorage.getItem("ks-settings") || "{}");
+    for (k0 in rawS) if (k0 in DEFAULTS && typeof rawS[k0] === typeof DEFAULTS[k0]) S[k0] = rawS[k0];
+  } catch (e) {}
+
+  function $(id) { return document.getElementById(id); }
+  var inner = $("inner"), stage = $("stage"), input = $("input"), caret = document.createElement("span");
+  caret.className = "caret";
+
+  var duration = 60, state = "idle", text = "", chars = [], st = [], pos = 0;
+  var startT = 0, timer = null, ks = 0, ksOk = 0, mistakes = 0, correctNow = 0, samples = [], lastSample = 0;
+
+  try { var saved = parseInt(localStorage.getItem("ks-duration"), 10); if ([15, 30, 60, 120, 300, 600, 900].indexOf(saved) >= 0) duration = saved; } catch (e) {}
+
+  function build() {
+    var words = [], last = "", i, w;
+    if (useCustom && custom) {
+      words = custom.split(" ");
+    } else {
+      var n = Math.max(420, Math.ceil(duration / 60 * 170));
+      for (i = 0; i < n; i++) {
+        do { w = BANK[Math.floor(Math.random() * BANK.length)]; } while (w === last);
+        words.push(w); last = w;
+      }
+      words = decorate(words);
+    }
+    text = words.join(" ");
+    inner.innerHTML = "";
+    chars = []; st = [];
+    var frag = document.createDocumentFragment();
+    words.forEach(function (word, wi) {
+      var ws = document.createElement("span"); ws.className = "word";
+      for (var k = 0; k < word.length; k++) {
+        var s = document.createElement("span"); s.className = "ch"; s.textContent = word[k]; ws.appendChild(s); chars.push(s); st.push(0);
+      }
+      if (wi < words.length - 1) {
+        var sp = document.createElement("span"); sp.className = "ch"; sp.textContent = " "; ws.appendChild(sp); chars.push(sp); st.push(0);
+      }
+      frag.appendChild(ws);
+    });
+    inner.appendChild(frag);
+    inner.appendChild(caret);
+  }
+
+  function lineH() {
+    var cs = getComputedStyle(inner), lh = parseFloat(cs.lineHeight);
+    if (!isFinite(lh)) lh = parseFloat(cs.fontSize) * 1.9;
+    return lh;
+  }
+
+  function placeCaret() {
+    var el = chars[Math.min(pos, chars.length - 1)];
+    if (!el) return;
+    var x = el.offsetLeft, y = el.offsetTop, h = el.offsetHeight, w = 2;
+    if (pos >= chars.length) x += el.offsetWidth;
+    caret.className = "caret" + (S.caret === "block" ? " block" : S.caret === "under" ? " under" : "");
+    if (S.caret === "block") { w = el.offsetWidth; }
+    else if (S.caret === "under") { w = el.offsetWidth; y += h - 3; h = 3; }
+    caret.style.width = w + "px";
+    caret.style.height = h + "px";
+    caret.style.transform = "translate(" + x + "px," + y + "px)";
+    var lh = lineH();
+    var line = Math.round(el.parentElement.offsetTop / lh);
+    inner.style.transform = "translateY(" + (-Math.max(0, line - 1) * lh) + "px)";
+  }
+
+  function fmtTime(s) {
+    if (s >= 60) { var m = Math.floor(s / 60), r = s % 60; return m + ":" + (r < 10 ? "0" : "") + r; }
+    return s + '<span class="unit">s</span>';
+  }
+  function fmtPlain(s) {
+    s = Math.round(s);
+    if (s < 60) return s + "s";
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + "m" + (r ? " " + r + "s" : "");
+  }
+
+  function elapsed() { return (performance.now() - startT) / 1000; }
+
+  /* Speed formulas (1 word = 5 strokes), valid for any test duration:
+       Gross WPM          = strokes / (5 x minutes)
+       Mistakes per minute = mistakes / minutes
+       Net WPM            = Gross WPM - Mistakes per minute = (strokes - 5 x mistakes) / (5 x minutes)
+     Strokes are the characters currently typed (backspace removes them, deleting everything leaves 0) and words = strokes / 5. Mistakes are errors still standing: a wrong letter you fix
+     with backspace is removed from the count. In Block on error mode a wrong key cannot be fixed, so it stays counted. */
+  function calc(sec) {
+    var min = Math.max(sec, 1) / 60;
+    var gross = pos / (5 * min);
+    var mpm = mistakes / min;
+    var net = Math.max(0, gross - mpm);
+    return { min: min, strokes: pos, words: pos / 5, mistakes: mistakes, gross: gross, mpm: mpm, net: net };
+  }
+  function wpmNow(sec) { return Math.round(calc(sec).net); }
+  function accNow() { return ks ? Math.max(0, Math.round(((ks - mistakes) / ks) * 100)) : 100; }
+
+  function updateLive() {
+    var sec = state === "running" ? elapsed() : 0;
+    $("vWpm").textContent = state === "idle" ? 0 : wpmNow(sec);
+    $("vAcc").innerHTML = accNow() + '<span class="unit">%</span>';
+    $("vErr").textContent = mistakes;
+  }
+
+  function tick() {
+    var sec = elapsed();
+    var left = Math.max(0, duration - sec);
+    $("vTime").innerHTML = fmtTime(Math.ceil(left));
+    $("bar").style.transform = "scaleX(" + (left / duration) + ")";
+    var whole = Math.floor(sec);
+    if (whole > lastSample && whole <= duration) {
+      lastSample = whole;
+      samples.push(wpmNow(whole));
+    }
+    updateLive();
+    if (left <= 0) finish(duration);
+  }
+
+  function start() {
+    state = "running";
+    startT = performance.now();
+    document.body.classList.add("running");
+    timer = setInterval(tick, 100);
+  }
+
+  function finish(sec) {
+    if (state === "done") return;
+    sec = Math.min(sec === undefined ? elapsed() : sec, duration);
+    clearInterval(timer); timer = null;
+    state = "done";
+    document.body.classList.remove("running");
+    document.body.classList.add("done");
+    var c = calc(sec);
+    var wpm = Math.round(c.net);
+    var unc = st.filter(function (v) { return v === 2; }).length;
+    if (samples.length === 0 || lastSample < Math.floor(sec)) samples.push(wpm);
+    $("rWpm").textContent = wpm;
+    $("rAcc").textContent = accNow() + "%";
+    $("rErr").textContent = mistakes;
+    $("rUnc").textContent = unc ? unc + " left uncorrected" : "None left uncorrected";
+    $("rRaw").textContent = c.gross.toFixed(1) + " WPM";
+    $("rMpm").textContent = c.mpm.toFixed(1);
+    $("rNet").textContent = c.net.toFixed(1) + " WPM";
+    $("rChars").textContent = c.words.toFixed(1);
+    $("rKs").textContent = c.strokes;
+    $("rTime").textContent = fmtPlain(sec);
+    var bestKey = "ks-best-" + duration, prev = 0, msg, dl = fmtPlain(duration);
+    if (useCustom) {
+      msg = "Custom text. Personal bests track random words only.";
+    } else {
+      try { prev = parseInt(localStorage.getItem(bestKey), 10) || 0; } catch (e) {}
+      if (wpm > prev && wpm > 0) {
+        msg = prev ? 'New personal best at ' + dl + '<span class="badge">+' + (wpm - prev) + '</span>' : 'First result at ' + dl;
+        try { localStorage.setItem(bestKey, String(wpm)); } catch (e) {}
+      } else {
+        msg = 'Personal best at ' + dl + ': ' + prev + ' WPM';
+      }
+    }
+    $("rBest").innerHTML = msg;
+    $("chart").innerHTML = chartSvg(samples);
+    input.blur();
+  }
+
+  function chartSvg(data) {
+    var W = 640, H = 190, pl = 34, pr = 10, pt = 12, pb = 26;
+    var maxV = Math.max.apply(null, data.concat([20]));
+    var maxY = Math.ceil(maxV / 20) * 20;
+    var n = data.length, xmax = Math.max(n, 1);
+    function X(t) { return pl + (t / xmax) * (W - pl - pr); }
+    function Y(v) { return pt + (1 - v / maxY) * (H - pt - pb); }
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Words per minute for each second of the test">';
+    [0, 0.5, 1].forEach(function (f) {
+      var v = Math.round(maxY * f), y = Y(v);
+      s += '<line class="grid" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '"/>';
+      s += '<text x="' + (pl - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + v + '</text>';
+    });
+    s += '<text x="' + pl + '" y="' + (H - 6) + '" text-anchor="start">0s</text>';
+    s += '<text x="' + (W - pr) + '" y="' + (H - 6) + '" text-anchor="end">' + fmtPlain(xmax) + '</text>';
+    var pts = data.map(function (v, i) { return [X(i + 1), Y(v)]; });
+    if (pts.length > 1) {
+      var d = pts.map(function (p, i) { return (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" ");
+      s += '<path class="area" d="' + d + ' L' + pts[pts.length - 1][0].toFixed(1) + " " + Y(0) + " L" + pts[0][0].toFixed(1) + " " + Y(0) + ' Z"/>';
+      s += '<path class="line" d="' + d + '"/>';
+    }
+    var lp = pts[pts.length - 1];
+    s += '<circle class="dot" cx="' + lp[0].toFixed(1) + '" cy="' + lp[1].toFixed(1) + '" r="4"/>';
+    return s + "</svg>";
+  }
+
+  function restart() {
+    clearInterval(timer); timer = null;
+    state = "idle"; pos = 0; ks = 0; ksOk = 0; mistakes = 0; correctNow = 0; samples = []; lastSample = 0;
+    document.body.classList.remove("running", "done");
+    build();
+    inner.style.transform = "translateY(0)";
+    $("vTime").innerHTML = fmtTime(duration);
+    $("bar").style.transform = "scaleX(1)";
+    updateLive();
+    placeCaret();
+    input.value = "";
+    input.focus();
+  }
+
+  function onKey(e) {
+    if (!modal.hidden) { if (e.key === "Escape") { e.preventDefault(); closeModal(); } return; }
+    if (!settingsModal.hidden) { if (e.key === "Escape") { e.preventDefault(); closeSettings(); } return; }
+    if (e.key === "Escape") { e.preventDefault(); restart(); return; }
+    if (state === "done") {
+      if (e.key === "Enter" && !(e.target && e.target.tagName === "BUTTON")) { e.preventDefault(); restart(); }
+      return;
+    }
+    if (document.activeElement !== input) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      if (S.backspace === "off" || pos <= 0) return;
+      if (S.backspace === "word" && pos <= wordStart(pos)) return;
+      pos--;
+      if (st[pos] === 1) correctNow--;
+      if (st[pos] === 2) mistakes--;
+      st[pos] = 0;
+      chars[pos].className = "ch";
+      updateLive(); placeCaret();
+      return;
+    }
+    if (e.key.length !== 1) return;
+    e.preventDefault();
+    if (S.spaceSkip && e.key === " " && text[pos] !== " ") {
+      if (pos === 0 || text[pos - 1] === " ") return;
+      var nx = text.indexOf(" ", pos);
+      if (nx > -1) { skipTo(nx); return; }
+    }
+    if (state === "idle") start();
+    var idx = pos, ok = e.key === text[idx];
+    ks++;
+    if (ok) {
+      ksOk++; correctNow++; st[idx] = 1; chars[idx].className = "ch ok"; beep(false);
+    } else {
+      mistakes++; beep(true);
+      if (S.stopOnError) {
+        var el = chars[idx];
+        el.classList.add("bad");
+        setTimeout(function () { if (st[idx] === 0 && chars[idx] === el) el.classList.remove("bad"); }, 180);
+        updateLive();
+        return;
+      }
+      st[idx] = 2; chars[idx].className = "ch bad";
+    }
+    pos++;
+    updateLive(); placeCaret();
+    if (pos >= text.length) finish();
+  }
+
+  function wordStart(p) { return text.lastIndexOf(" ", p - 1) + 1; }
+
+  function skipTo(nx) {
+    if (state === "idle") start();
+    for (var j = pos; j < nx; j++) { ks++; mistakes++; st[j] = 2; chars[j].className = "ch bad"; }
+    ks++; ksOk++; correctNow++; st[nx] = 1; chars[nx].className = "ch ok";
+    pos = nx + 1;
+    beep(false);
+    updateLive(); placeCaret();
+    if (pos >= text.length) finish();
+  }
+
+  document.addEventListener("keydown", onKey);
+  input.addEventListener("input", function () { input.value = ""; });
+  input.addEventListener("focus", function () { stage.classList.remove("unfocused"); });
+  input.addEventListener("blur", function () { if (state !== "done") stage.classList.add("unfocused"); });
+  stage.addEventListener("mousedown", function (e) { e.preventDefault(); input.focus(); });
+  $("again").addEventListener("click", restart);
+  window.addEventListener("resize", placeCaret);
+
+  var chips = document.querySelectorAll(".chip");
+  function syncChips() {
+    chips.forEach(function (c) { c.setAttribute("aria-checked", String(parseInt(c.dataset.d, 10) === duration)); });
+  }
+  chips.forEach(function (c) {
+    c.addEventListener("click", function () {
+      duration = parseInt(c.dataset.d, 10);
+      try { localStorage.setItem("ks-duration", String(duration)); } catch (e) {}
+      syncChips(); restart();
+    });
+  });
+
+  /* Full screen */
+  function fsActive() { return !!document.fullscreenElement; }
+  function syncFs() {
+    $("fsLabel").textContent = fsActive() ? "Exit full screen" : "Full screen";
+    $("fsIcon").innerHTML = fsActive()
+      ? '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'
+      : '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+    setTimeout(placeCaret, 60);
+  }
+  $("fsBtn").addEventListener("click", function () {
+    var p;
+    try { p = fsActive() ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) { p = null; }
+    if (p && p.catch) p.catch(function () { $("fsLabel").textContent = "Full screen unavailable"; setTimeout(syncFs, 1800); });
+    input.focus();
+  });
+  document.addEventListener("fullscreenchange", syncFs);
+
+  /* Settings */
+  var settingsModal = $("settingsModal"), needsRebuild = false, themeTouched = false, actx = null;
+
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function decorate(words) {
+    if (!S.punctuation && !S.numbers && !S.caps) return words;
+    var out = [], start = true, since = 0, target = 6 + Math.floor(Math.random() * 8);
+    words.forEach(function (w) {
+      var x = w;
+      if (S.numbers && Math.random() < 0.12) x = String(Math.floor(Math.random() * (Math.random() < 0.5 ? 100 : 10000)));
+      else if (S.caps && Math.random() < 0.2) x = cap(x);
+      if (S.punctuation) {
+        if (start && /^[a-z]/i.test(x)) x = cap(x);
+        start = false; since++;
+        if (since >= target) { x += pick([".", ".", ".", "?", "!"]); start = true; since = 0; target = 6 + Math.floor(Math.random() * 8); }
+        else if (Math.random() < 0.1) x += ",";
+      }
+      out.push(x);
+    });
+    return out;
+  }
+
+  function beep(bad) {
+    if (!S.sound) return;
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();
+      var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+      o.type = bad ? "square" : "triangle";
+      o.frequency.value = bad ? 140 : 520 + Math.random() * 60;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(bad ? 0.05 : 0.03, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + 0.07);
+    } catch (e) {}
+  }
+
+  var SIZES = { s: "clamp(1.1rem, 0.5rem + 1.5vw, 1.7rem)", m: "clamp(1.35rem, 0.6rem + 1.9vw, 2.15rem)", l: "clamp(1.6rem, 0.7rem + 2.4vw, 2.7rem)" };
+  function applySettings() {
+    var root = document.documentElement;
+    root.style.setProperty("--fs", SIZES[S.fontSize] || SIZES.m);
+    document.body.classList.toggle("hide-live", !!S.hideLive);
+    if (S.theme === "dark" || S.theme === "light") { root.setAttribute("data-theme", S.theme); themeTouched = true; }
+    else if (themeTouched) { root.removeAttribute("data-theme"); themeTouched = false; }
+    placeCaret();
+  }
+  function saveSettings() { try { localStorage.setItem("ks-settings", JSON.stringify(S)); } catch (e) {} }
+  function setOpt(key, val) {
+    S[key] = val; saveSettings(); applySettings();
+    if (TEXT_KEYS.indexOf(key) >= 0) needsRebuild = true;
+  }
+
+  var SCHEMA = [
+    { title: "Typing behavior", items: [
+      { key: "backspace", label: "Backspace", desc: "Choose where backspace works. Current word locks the words you have already finished.", type: "seg", opts: [["off", "Off"], ["word", "Current word"], ["any", "Anywhere"]] },
+      { key: "stopOnError", label: "Block on error", desc: "The cursor stays put until you press the correct key. Each wrong key counts as a mistake.", type: "toggle" },
+      { key: "spaceSkip", label: "Space skips the word", desc: "Pressing space in the middle of a word jumps to the next one. Unfinished letters count as errors.", type: "toggle" }
+    ] },
+    { title: "Text (random words)", items: [
+      { key: "punctuation", label: "Punctuation", desc: "Adds commas, full stops and capitalised sentences.", type: "toggle" },
+      { key: "numbers", label: "Numbers", desc: "Mixes numbers in with the words.", type: "toggle" },
+      { key: "caps", label: "Capital letters", desc: "Capitalises some words at random.", type: "toggle" }
+    ] },
+    { title: "Display and feedback", items: [
+      { key: "caret", label: "Cursor style", desc: "How the current position is marked.", type: "seg", opts: [["line", "Line"], ["block", "Block"], ["under", "Underline"]] },
+      { key: "fontSize", label: "Text size", desc: "Size of the typing text.", type: "seg", opts: [["s", "Small"], ["m", "Medium"], ["l", "Large"]] },
+      { key: "hideLive", label: "Hide live stats while typing", desc: "Only the timer stays visible, so the numbers don't distract you. Results still show at the end.", type: "toggle" },
+      { key: "sound", label: "Key sounds", desc: "A soft click for each key and a low tone for mistakes.", type: "toggle" },
+      { key: "theme", label: "Theme", desc: "System follows your device setting.", type: "seg", opts: [["system", "System"], ["dark", "Dark"], ["light", "Light"]] }
+    ] }
+  ];
+
+  function renderSettings() {
+    var host = $("settingsBody");
+    host.innerHTML = "";
+    SCHEMA.forEach(function (sec) {
+      var h = document.createElement("h3"); h.textContent = sec.title; host.appendChild(h);
+      sec.items.forEach(function (it) {
+        var row = document.createElement("div"); row.className = "row";
+        var l = document.createElement("div"); l.className = "rl";
+        var t = document.createElement("div"); t.className = "rt"; t.textContent = it.label;
+        var d = document.createElement("div"); d.className = "rd"; d.textContent = it.desc;
+        l.appendChild(t); l.appendChild(d); row.appendChild(l);
+        if (it.type === "toggle") {
+          var b = document.createElement("button");
+          b.type = "button"; b.className = "switch"; b.id = "set-" + it.key;
+          b.setAttribute("role", "switch"); b.setAttribute("aria-label", it.label);
+          b.setAttribute("aria-checked", String(!!S[it.key]));
+          b.addEventListener("click", function () { setOpt(it.key, !S[it.key]); b.setAttribute("aria-checked", String(!!S[it.key])); });
+          row.appendChild(b);
+        } else {
+          var g = document.createElement("div"); g.className = "chips"; g.setAttribute("role", "radiogroup"); g.setAttribute("aria-label", it.label);
+          it.opts.forEach(function (o) {
+            var c = document.createElement("button");
+            c.type = "button"; c.className = "chip"; c.id = "set-" + it.key + "-" + o[0];
+            c.setAttribute("role", "radio"); c.setAttribute("aria-checked", String(S[it.key] === o[0]));
+            c.textContent = o[1];
+            c.addEventListener("click", function () {
+              setOpt(it.key, o[0]);
+              Array.prototype.forEach.call(g.children, function (n) { n.setAttribute("aria-checked", String(n === c)); });
+            });
+            g.appendChild(c);
+          });
+          row.appendChild(g);
+        }
+        host.appendChild(row);
+      });
+    });
+  }
+
+  function openSettings() {
+    if (state !== "idle") restart();
+    renderSettings();
+    settingsModal.hidden = false;
+    var f = $("settingsBody").querySelector("button");
+    if (f) f.focus();
+  }
+  function closeSettings() {
+    settingsModal.hidden = true;
+    if (needsRebuild) { needsRebuild = false; restart(); } else { input.focus(); }
+  }
+  $("settingsBtn").addEventListener("click", openSettings);
+  $("settingsDone").addEventListener("click", closeSettings);
+  settingsModal.addEventListener("mousedown", function (e) { if (e.target === settingsModal) closeSettings(); });
+  $("settingsReset").addEventListener("click", function () {
+    for (var k in DEFAULTS) S[k] = DEFAULTS[k];
+    saveSettings(); applySettings(); renderSettings(); needsRebuild = true;
+  });
+
+  /* Custom text */
+  var modal = $("modal"), ta = $("customText");
+  function normalize(t) {
+    return t.replace(/[‘’‛]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...").replace(/ /g, " ").replace(/\s+/g, " ").trim();
+  }
+  function syncCustomBtn() {
+    $("customBtn").classList.toggle("on", useCustom);
+    $("customLabel").textContent = useCustom ? "Custom text on" : "Custom text";
+  }
+  function updCount() {
+    var t = normalize(ta.value), w = t ? t.split(" ").length : 0;
+    $("customCount").textContent = w + " words · " + t.length + " characters";
+    $("customErr").textContent = "";
+  }
+  function openModal() { restart(); modal.hidden = false; ta.value = custom; updCount(); ta.focus(); }
+  function closeModal() { modal.hidden = true; input.focus(); }
+  function saveFlag() { try { localStorage.setItem("ks-use-custom", useCustom ? "1" : "0"); } catch (e) {} }
+  ta.addEventListener("input", updCount);
+  $("customBtn").addEventListener("click", openModal);
+  $("customCancel").addEventListener("click", closeModal);
+  modal.addEventListener("mousedown", function (e) { if (e.target === modal) closeModal(); });
+  $("customRandom").addEventListener("click", function () {
+    useCustom = false; saveFlag(); syncCustomBtn(); modal.hidden = true; restart();
+  });
+  $("customUse").addEventListener("click", function () {
+    var t = normalize(ta.value);
+    if (t.length < 10) { $("customErr").textContent = "Add a sentence or more (at least 10 characters)."; return; }
+    custom = t; useCustom = true;
+    try { localStorage.setItem("ks-custom", t); } catch (e) {}
+    saveFlag(); syncCustomBtn(); modal.hidden = true; restart();
+  });
+
+  syncCustomBtn();
+  syncChips();
+  applySettings();
+  restart();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeCaret);
+})();
+</script>
+
+</body></html>
